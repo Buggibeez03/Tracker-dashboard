@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Live Direct Mail Campaign Dashboard</title>
+    <style>
+        :root {
+            --bg-color: #f8f9fa;
+            --card-bg: #ffffff;
+            --text-main: #212529;
+            --text-muted: #6c757d;
+            --border-color: #e9ecef;
+            --accent-due: #2b8a3e;
+            --accent-due-bg: #ebfbee;
+            --accent-pending: #495057;
+            --accent-pending-bg: #f1f3f5;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 1100px;
+        }
+
+        header {
+            margin-bottom: 32px;
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+        }
+
+        h1 {
+            font-size: 24px;
+            font-weight: 600;
+            margin: 0 0 4px 0;
+            letter-spacing: -0.5px;
+        }
+
+        .subtitle {
+            color: var(--text-muted);
+            font-size: 14px;
+            margin: 0;
+        }
+
+        .date-badge {
+            font-size: 14px;
+            color: var(--text-muted);
+            background: var(--card-bg);
+            padding: 6px 12px;
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+        }
+
+        .table-container {
+            background: var(--card-bg);
+            border-radius: 12px;
+            border: 1px solid var(--border-color);
+            box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+            overflow: hidden;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 14px;
+        }
+
+        th {
+            background-color: #fafbfc;
+            color: var(--text-muted);
+            font-weight: 500;
+            padding: 16px 24px;
+            border-bottom: 1px solid var(--border-color);
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+        }
+
+        td {
+            padding: 18px 24px;
+            border-bottom: 1px solid var(--border-color);
+        }
+
+        tr:last-child td {
+            border-bottom: none;
+        }
+
+        .client-name {
+            font-weight: 600;
+        }
+
+        .days-elapsed {
+            font-size: 16px;
+            font-weight: 700;
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-weight: 500;
+        }
+
+        .badge.due {
+            background-color: var(--accent-due-bg);
+            color: var(--accent-due);
+        }
+
+        .badge.pending {
+            background-color: var(--accent-pending-bg);
+            color: var(--accent-pending);
+        }
+
+        .loading {
+            padding: 40px;
+            text-align: center;
+            color: var(--text-muted);
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <header>
+        <div>
+            <h1>Direct Mail Campaign Tracker</h1>
+            <p class="subtitle">Live tracking connected to master spreadsheet.</p>
+        </div>
+        <div class="date-badge" id="current-date">Today: --</div>
+    </header>
+
+    <div class="table-container">
+        <table>
+            <thead>
+                <tr>
+                    <th>Client Name</th>
+                    <th>Phase</th>
+                    <th>In-Home Date</th>
+                    <th>Days Elapsed</th>
+                    <th>30-Day Report</th>
+                    <th>60-Day Report</th>
+                    <th>90-Day Report</th>
+                </tr>
+            </thead>
+            <tbody id="campaign-table-body">
+                <tr>
+                    <td colspan="7" class="loading">Loading campaign schedules...</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script>
+    // YOUR LIVE GOOGLE APPS SCRIPT WEB APP URL
+    const sheetApiUrl = "https://script.google.com/macros/s/AKfycbwt7ixKXyTTebw6AD_G_tu3bKmHyzl5ZQIMyPWvcDbW-S9LRSGpBYmzLkHJBBYvWRja/exec";
+
+    function calculateMilestone(daysElapsed, targetDays) {
+        if (daysElapsed >= targetDays) {
+            return `<span class="badge due">Ready</span>`;
+        } else {
+            const left = targetDays - daysElapsed;
+            return `<span class="badge pending">${left} d left</span>`;
+        }
+    }
+
+    async function fetchAndRenderTable() {
+        const today = new Date();
+        document.getElementById('current-date').innerText = `Today: ${today.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`;
+
+        const tbody = document.getElementById('campaign-table-body');
+
+        try {
+            const response = await fetch(sheetApiUrl);
+            const campaigns = await response.json();
+            
+            tbody.innerHTML = "";
+
+            if(campaigns.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="7" class="loading">No active campaigns found.</td></tr>`;
+                return;
+            }
+
+            campaigns.forEach(campaign => {
+                const inHome = new Date(campaign.inHomeDate);
+                const timeDiff = today.getTime() - inHome.getTime();
+                const daysElapsed = Math.floor(timeDiff / (1000 * 60 * 60 * 24));
+
+                const row = document.createElement('tr');
+                row.innerHTML = `
+                    <td class="client-name">${campaign.client}</td>
+                    <td style="color: var(--text-muted);">${campaign.phase}</td>
+                    <td>${inHome.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</td>
+                    <td class="days-elapsed">${daysElapsed >= 0 ? daysElapsed : 0} days</td>
+                    <td>${calculateMilestone(daysElapsed, 30)}</td>
+                    <td>${calculateMilestone(daysElapsed, 60)}</td>
+                    <td>${calculateMilestone(daysElapsed, 90)}</td>
+                `;
+                tbody.appendChild(row);
+            });
+
+        } catch (error) {
+            console.error("Error fetching data:", error);
+            tbody.innerHTML = `<tr><td colspan="7" class="loading" style="color: #c92a2a;">Failed to sync with spreadsheet. Please check connection.</td></tr>`;
+        }
+    }
+
+    window.onload = fetchAndRenderTable;
+</script>
+
+</body>
+</html>
